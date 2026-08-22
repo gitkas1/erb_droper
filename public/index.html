@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Drop a file, it lands in an inbox.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✉️</text></svg>">
+<title>Drop &amp; Send</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink-navy: #16223D;
+    --kraft: #E7DBBE;
+    --kraft-light: #F4EEDC;
+    --kraft-edge: #C9B98F;
+    --air-red: #B23A2F;
+    --air-blue: #1F4E79;
+    --ink-text: #2B2013;
+    --ink-muted: #7C6F52;
+    --ok: #3E6B3F;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ink-navy);
+    background-image: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.05), transparent 55%);
+    color: var(--ink-text);
+    font-family: 'Inter', sans-serif;
+    padding: 24px;
+  }
+
+  /* Striped edge = the classic airmail envelope trim. This is the signature element. */
+  .frame {
+    width: 100%;
+    max-width: 440px;
+    padding: 7px;
+    border-radius: 8px;
+    background: repeating-linear-gradient(
+      45deg,
+      var(--air-red) 0 12px,
+      var(--kraft-light) 12px 17px,
+      var(--air-blue) 17px 29px,
+      var(--kraft-light) 29px 34px
+    );
+    box-shadow: 0 24px 60px -20px rgba(0,0,0,0.55);
+    animation: rise 0.5s cubic-bezier(.2,.8,.3,1) both;
+  }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .card {
+    position: relative;
+    background: var(--kraft);
+    border-radius: 5px;
+    padding: 38px 32px 30px;
+  }
+
+  .eyebrow {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--air-blue);
+    margin: 0 0 8px;
+    font-weight: 500;
+  }
+
+  h1 {
+    font-family: 'Special Elite', serif;
+    font-weight: 400;
+    font-size: 27px;
+    line-height: 1.3;
+    margin: 0 0 12px;
+    color: var(--ink-text);
+    max-width: 300px;
+  }
+
+  .sub {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--ink-muted);
+    margin: 0 0 26px;
+    max-width: 320px;
+  }
+
+  .dropzone {
+    display: block;
+    border: 1.5px dashed var(--kraft-edge);
+    border-radius: 4px;
+    padding: 30px 20px;
+    text-align: center;
+    cursor: pointer;
+    background: var(--kraft-light);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .dropzone.drag {
+    border-color: var(--air-red);
+    background: #FBF6E9;
+  }
+
+  .dropzone:focus-visible {
+    outline: 2px solid var(--air-blue);
+    outline-offset: 3px;
+  }
+
+  .dropzone svg {
+    width: 28px;
+    height: 28px;
+    stroke: var(--ink-muted);
+    margin-bottom: 10px;
+  }
+
+  .dropzone p {
+    margin: 0;
+    font-size: 14px;
+    color: var(--ink-text);
+  }
+
+  .dropzone .hint {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-muted);
+    margin-top: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  /* Visually hidden but still focusable/announced — keeps the control keyboard accessible */
+  input[type="file"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0,0,0,0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .filename {
+    margin-top: 14px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    color: var(--ink-text);
+    display: none;
+    word-break: break-all;
+  }
+
+  button.send {
+    width: 100%;
+    margin-top: 20px;
+    padding: 13px;
+    background: var(--air-red);
+    color: var(--kraft-light);
+    border: none;
+    border-radius: 4px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.15s ease, opacity 0.15s ease, transform 0.1s ease;
+  }
+
+  button.send:hover:not(:disabled) { background: #96302A; }
+  button.send:active:not(:disabled) { transform: scale(0.99); }
+  button.send:disabled { opacity: 0.35; cursor: not-allowed; }
+  button.send:focus-visible { outline: 2px solid var(--air-blue); outline-offset: 2px; }
+
+  .status {
+    margin-top: 14px;
+    font-size: 13px;
+    font-family: 'IBM Plex Mono', monospace;
+    min-height: 18px;
+  }
+
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--air-red); }
+
+  /* Postmark stamp — kept fully inside the card so nothing clips it */
+  .stamp {
+    position: absolute;
+    top: 30px;
+    right: 26px;
+    width: 74px;
+    height: 74px;
+    border: 1.5px solid var(--air-blue);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform: rotate(-10deg) scale(0.6);
+    opacity: 0;
+    transition: transform 0.4s cubic-bezier(.2,1.7,.4,1), opacity 0.3s ease;
+    pointer-events: none;
+  }
+
+  .stamp::before {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border: 1px solid var(--air-blue);
+    border-radius: 50%;
+  }
+
+  .stamp.show {
+    opacity: 0.9;
+    transform: rotate(-10deg) scale(1);
+  }
+
+  .stamp span {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+    color: var(--air-blue);
+    text-transform: uppercase;
+    text-align: center;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 380px) {
+    h1 { font-size: 23px; }
+    .card { padding: 32px 22px 26px; }
+    .stamp { width: 60px; height: 60px; top: 24px; right: 18px; }
+    .stamp span { font-size: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="frame">
+  <div class="card">
+    <div class="stamp" id="stamp"><span>Sent<br>by mail</span></div>
+
+    <p class="eyebrow">Par avion · file intake</p>
+    <h1>Drop it here, it lands in an inbox.</h1>
+    <p class="sub">Choose or drag a file. It's emailed straight to the address behind this page — no account needed.</p>
+
+    <form id="uploadForm">
+      <label class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose a file to upload">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3v12m0-12 4 4m-4-4-4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+        </svg>
+        <p>Click to choose, or drag a file here</p>
+        <p class="hint">Any type · 20MB max</p>
+        <input type="file" id="fileInput" name="file">
+      </label>
+      <div class="filename" id="filename"></div>
+      <button type="submit" class="send" id="sendBtn" disabled>Send</button>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+    </form>
+  </div>
+</div>
+
+<script>
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const filenameEl = document.getElementById('filename');
+  const sendBtn = document.getElementById('sendBtn');
+  const statusEl = document.getElementById('status');
+  const stamp = document.getElementById('stamp');
+  const form = document.getElementById('uploadForm');
+
+  let chosenFile = null;
+
+  function setFile(file) {
+    chosenFile = file;
+    if (file) {
+      filenameEl.textContent = `${file.name} · ${(file.size / (1024*1024)).toFixed(2)} MB`;
+      filenameEl.style.display = 'block';
+      sendBtn.disabled = false;
+    }
+  }
+
+  fileInput.addEventListener('change', (e) => setFile(e.target.files[0]));
+
+  // Keyboard support: the input is visually hidden, so Enter/Space on the
+  // focused dropzone label has to open the file picker itself.
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+
+  ['dragenter', 'dragover'].forEach(evt =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add('drag'); })
+  );
+  ['dragleave', 'drop'].forEach(evt =>
+    dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove('drag'); })
+  );
+  dropzone.addEventListener('drop', (e) => {
+    const file = e.dataTransfer.files[0];
+    if (file) setFile(file);
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!chosenFile) return;
+
+    sendBtn.disabled = true;
+    sendBtn.textContent = 'Sending…';
+    statusEl.textContent = '';
+    statusEl.className = 'status';
+    stamp.classList.remove('show');
+
+    const body = new FormData();
+    body.append('file', chosenFile);
+
+    try {
+      const res = await fetch('/upload', { method: 'POST', body });
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.error || 'Upload failed.');
+
+      statusEl.textContent = data.message;
+      statusEl.className = 'status ok';
+      stamp.classList.add('show');
+      form.reset();
+      chosenFile = null;
+      filenameEl.style.display = 'none';
+      sendBtn.textContent = 'Send';
+    } catch (err) {
+      statusEl.textContent = err.message;
+      statusEl.className = 'status err';
+      sendBtn.textContent = 'Send';
+      sendBtn.disabled = false;
+    }
+  });
+</script>
+
+</body>
+</html>
