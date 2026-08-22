@@ -230,6 +230,25 @@
     line-height: 1.5;
   }
 
+  .code-input {
+    width: 100%;
+    padding: 13px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 20px;
+    letter-spacing: 0.5em;
+    text-align: center;
+    color: var(--ink-text);
+    background: var(--kraft-light);
+    border: 1.5px solid var(--kraft-edge);
+    border-radius: 4px;
+    margin-bottom: 12px;
+  }
+
+  .code-input:focus {
+    outline: none;
+    border-color: var(--air-blue);
+  }
+
   @media (max-width: 380px) {
     h1 { font-size: 23px; }
     .card { padding: 32px 22px 26px; }
@@ -244,27 +263,47 @@
   <div class="card">
     <div class="stamp" id="stamp"><span>Sent<br>by mail</span></div>
 
-    <p class="eyebrow">Par avion · file intake</p>
-    <h1>Drop it here, it lands in an inbox.</h1>
-    <p class="sub">Choose or drag a file. It's emailed straight to the address behind this page — no account needed.</p>
+    <div id="gate">
+      <p class="eyebrow">Par avion · file intake</p>
+      <h1>Enter your code to continue.</h1>
+      <p class="sub">This drop box is locked. Enter the 6-digit access code to send a file.</p>
+      <form id="gateForm">
+        <input type="text" id="codeInput" class="code-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="••••••" aria-label="6-digit access code">
+        <button type="submit" class="send" id="unlockBtn">Unlock</button>
+        <div class="status err" id="gateStatus" role="status" aria-live="polite"></div>
+      </form>
+    </div>
 
-    <form id="uploadForm">
-      <label class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose a file to upload">
-        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 3v12m0-12 4 4m-4-4-4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
-        </svg>
-        <p>Click to choose, or drag a file here</p>
-        <p class="hint">Any type · 20MB max</p>
-        <input type="file" id="fileInput" name="file">
-      </label>
-      <div class="filename" id="filename"></div>
-      <button type="submit" class="send" id="sendBtn" disabled>Send</button>
-      <div class="status" id="status" role="status" aria-live="polite"></div>
-    </form>
+    <div id="uploadSection" style="display:none;">
+      <p class="eyebrow">Par avion · file intake</p>
+      <h1>Drop it here, it lands in an inbox.</h1>
+      <p class="sub">Choose or drag a file. It's emailed straight to the address behind this page.</p>
+
+      <form id="uploadForm">
+        <label class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose a file to upload">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12m0-12 4 4m-4-4-4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+          </svg>
+          <p>Click to choose, or drag a file here</p>
+          <p class="hint">Any type · 20MB max</p>
+          <input type="file" id="fileInput" name="file">
+        </label>
+        <div class="filename" id="filename"></div>
+        <button type="submit" class="send" id="sendBtn" disabled>Send</button>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </form>
+    </div>
   </div>
 </div>
 
 <script>
+  const gate = document.getElementById('gate');
+  const uploadSection = document.getElementById('uploadSection');
+  const gateForm = document.getElementById('gateForm');
+  const codeInput = document.getElementById('codeInput');
+  const gateStatus = document.getElementById('gateStatus');
+  const unlockBtn = document.getElementById('unlockBtn');
+
   const dropzone = document.getElementById('dropzone');
   const fileInput = document.getElementById('fileInput');
   const filenameEl = document.getElementById('filename');
@@ -274,6 +313,50 @@
   const form = document.getElementById('uploadForm');
 
   let chosenFile = null;
+
+  // If a code was already entered earlier in this tab, skip straight to the upload form.
+  // The server still checks it independently on every /upload call — this is just convenience.
+  if (sessionStorage.getItem('accessCode')) {
+    gate.style.display = 'none';
+    uploadSection.style.display = 'block';
+  }
+
+  gateForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = codeInput.value.trim();
+    if (code.length !== 6) {
+      gateStatus.textContent = 'Enter all 6 digits.';
+      return;
+    }
+
+    gateStatus.textContent = '';
+    unlockBtn.disabled = true;
+    unlockBtn.textContent = 'Checking…';
+
+    try {
+      const res = await fetch('/verify-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        gateStatus.textContent = data.error || 'Incorrect code. Try again.';
+        unlockBtn.disabled = false;
+        unlockBtn.textContent = 'Unlock';
+        return;
+      }
+
+      sessionStorage.setItem('accessCode', code);
+      gate.style.display = 'none';
+      uploadSection.style.display = 'block';
+    } catch (err) {
+      gateStatus.textContent = 'Something went wrong. Try again.';
+      unlockBtn.disabled = false;
+      unlockBtn.textContent = 'Unlock';
+    }
+  });
 
   function setFile(file) {
     chosenFile = file;
@@ -318,12 +401,25 @@
 
     const body = new FormData();
     body.append('file', chosenFile);
+    body.append('accessCode', sessionStorage.getItem('accessCode') || '');
 
     try {
       const res = await fetch('/upload', { method: 'POST', body });
       const data = await res.json();
 
-      if (!res.ok) throw new Error(data.error || 'Upload failed.');
+      if (!res.ok) {
+        // Wrong or expired code: drop back to the gate so they can re-enter it.
+        if (res.status === 401) {
+          sessionStorage.removeItem('accessCode');
+          uploadSection.style.display = 'none';
+          gate.style.display = 'block';
+          gateStatus.textContent = 'Incorrect code. Try again.';
+          sendBtn.textContent = 'Send';
+          sendBtn.disabled = false;
+          return;
+        }
+        throw new Error(data.error || 'Upload failed.');
+      }
 
       statusEl.textContent = data.message;
       statusEl.className = 'status ok';

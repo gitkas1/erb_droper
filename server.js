@@ -17,6 +17,7 @@ const UPLOAD_DIR = path.join(__dirname, 'tmp-uploads');
 if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR);
 
 app.use(cors());
+app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 const upload = multer({
@@ -25,7 +26,7 @@ const upload = multer({
 });
 
 // Fail fast at startup if the required email settings are missing
-['RESEND_API_KEY', 'RECEIVING_EMAIL'].forEach((key) => {
+['RESEND_API_KEY', 'RECEIVING_EMAIL', 'ACCESS_CODE'].forEach((key) => {
   if (!process.env[key]) {
     console.warn(`Warning: ${key} is not set in .env — emails will fail until it is.`);
   }
@@ -33,7 +34,23 @@ const upload = multer({
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
+// Checked the instant someone submits the code screen — this is what makes
+// a wrong code fail immediately instead of only failing later at Send.
+app.post('/verify-code', (req, res) => {
+  if (!process.env.ACCESS_CODE || req.body.code !== process.env.ACCESS_CODE) {
+    return res.status(401).json({ error: 'Incorrect code. Try again.' });
+  }
+  res.json({ ok: true });
+});
+
 app.post('/upload', upload.single('file'), async (req, res) => {
+  // Checked first, before touching the file at all — wrong code means
+  // nothing gets processed or emailed, no matter how the request was made.
+  if (!process.env.ACCESS_CODE || req.body.accessCode !== process.env.ACCESS_CODE) {
+    if (req.file) fs.unlink(req.file.path, () => {});
+    return res.status(401).json({ error: 'Incorrect access code.' });
+  }
+
   if (!req.file) {
     return res.status(400).json({ error: 'No file was attached to the request.' });
   }
