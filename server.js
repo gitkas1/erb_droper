@@ -1,7 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const multer = require('multer');
-const nodemailer = require('nodemailer');
+const { Resend } = require('resend');
 const path = require('path');
 const fs = require('fs');
 const cors = require('cors');
@@ -25,19 +25,13 @@ const upload = multer({
 });
 
 // Fail fast at startup if the required email settings are missing
-['SMTP_EMAIL', 'SMTP_APP_PASSWORD', 'RECEIVING_EMAIL'].forEach((key) => {
+['RESEND_API_KEY', 'RECEIVING_EMAIL'].forEach((key) => {
   if (!process.env[key]) {
     console.warn(`Warning: ${key} is not set in .env — emails will fail until it is.`);
   }
 });
 
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.SMTP_EMAIL,
-    pass: process.env.SMTP_APP_PASSWORD
-  }
-});
+const resend = new Resend(process.env.RESEND_API_KEY);
 
 app.post('/upload', upload.single('file'), async (req, res) => {
   if (!req.file) {
@@ -49,18 +43,24 @@ app.post('/upload', upload.single('file'), async (req, res) => {
   const sizeMB = (req.file.size / (1024 * 1024)).toFixed(2);
 
   try {
-    await transporter.sendMail({
-      from: process.env.SMTP_EMAIL,
+    const fileBuffer = fs.readFileSync(filePath);
+
+    const { error } = await resend.emails.send({
+      // resend.dev is Resend's shared test sender — free, no domain setup needed,
+      // but it can only deliver to the email address you signed up to Resend with.
+      from: 'onboarding@resend.dev',
       to: process.env.RECEIVING_EMAIL,
       subject: `New file received: ${originalName}`,
       text: `Someone uploaded "${originalName}" (${sizeMB} MB) through your site. It's attached to this email.`,
-      attachments: [{ filename: originalName, path: filePath }]
+      attachments: [{ filename: originalName, content: fileBuffer }]
     });
+
+    if (error) throw new Error(error.message || 'Resend rejected the request.');
 
     res.json({ message: `"${originalName}" was sent to your email.` });
   } catch (err) {
     console.error('Email send failed:', err.message);
-    res.status(500).json({ error: 'Upload succeeded but the email failed to send. Check your SMTP settings.' });
+    res.status(500).json({ error: 'Upload succeeded but the email failed to send. Check your Resend settings.' });
   } finally {
     // Always clean up the temp file, whether the email succeeded or not
     fs.unlink(filePath, () => {});
